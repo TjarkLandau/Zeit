@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zeiterfassung</title>
+<meta name="theme-color" content="#3c4a52">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#e9eeef; --card:#fff; --ink:#172126; --muted:#56656d; --line:#d0d9dc; --error:#b3261e;
+  --work:#0d6b52; --breakfast:#f0b429; --lunch:#c0481c; --idle:#3c4a52;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#11181b; --card:#1b2529; --ink:#e8eef0; --muted:#9fb0b7; --line:#33424a; --error:#ff9d94; --work:#117558;
+  color-scheme:dark;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid #4b9be0;outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px}
+
+/* Die Farbe der Uhr zeigt den Zustand */
+.clock{background:var(--idle);color:#fff;padding:max(16px,env(safe-area-inset-top)) 0 24px;transition:background .3s}
+.clock[data-state=work]{background:var(--work)}
+.clock[data-state=breakfast]{background:var(--breakfast);color:#2b1d00}
+.clock[data-state=lunch]{background:var(--lunch)}
+.top{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.top button{background:none;border:0;padding:10px 0 10px 12px;text-decoration:underline;text-underline-offset:3px}
+.state{margin:20px 0 0;font-size:1.15rem;font-weight:600}
+.big{font-size:clamp(4rem,23vw,7.5rem);font-weight:700;line-height:1.05;letter-spacing:-.045em}
+.big small{font-size:.35em;font-weight:500;letter-spacing:0;margin-left:.2em}
+.sub{margin:4px 0 20px;min-height:1.45em}
+.main{width:100%;min-height:64px;border:0;border-radius:14px;background:#fff;color:#172126;font-size:1.25rem;font-weight:700}
+.breaks{display:flex;gap:10px;margin-top:10px}
+.breaks button{flex:1 1 0;min-height:64px;border:2px solid currentColor;border-radius:14px;background:transparent;font-weight:600;padding:6px}
+
+.breaks span{display:block;font-size:.875rem;font-weight:400}
+
+.banner{margin-top:16px;background:var(--card);border:2px solid var(--lunch);border-radius:14px;padding:14px}
+.banner p{margin:0 0 10px}
+section{padding:24px 0 0}
+h2{font-size:1.15rem;margin:0}
+.strip{display:flex;height:12px;border-radius:4px;overflow:hidden;background:var(--line);margin-top:8px}
+.strip i{display:block;min-width:0}
+.strip .work{background:var(--work)}
+.strip .breakfast{background:var(--breakfast)}
+.strip .lunch{background:var(--lunch)}
+.week{display:flex;align-items:center;gap:8px}
+.week div{flex:1}
+.week p{margin:0;color:var(--muted)}
+.week button{width:46px;height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:1.3rem}
+.week button:disabled{opacity:.35;cursor:default}
+.list{list-style:none;margin:14px 0 0;padding:0;background:var(--card);border-radius:14px;overflow:hidden}
+.list li+li{border-top:1px solid var(--line)}
+.list button{display:block;width:100%;border:0;background:none;text-align:left;padding:14px}
+.list button:focus-visible{outline-offset:-3px}
+.row{display:flex;justify-content:space-between;gap:12px;font-weight:600}
+.detail{color:var(--muted);font-size:.9rem}
+.empty{padding:18px 14px;color:var(--muted)}
+.btn{min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 14px;font-weight:600}
+.btn.primary{background:var(--work);border-color:var(--work);color:#fff}
+.btn.danger{color:var(--error)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 96px}
+
+dialog{width:min(100% - 24px,500px);max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:18px;padding:20px;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(8,14,17,.6)}
+dialog h3{font-size:1rem;margin:24px 0 4px}
+dialog p{margin:6px 0;color:var(--muted)}
+dialog .actions{margin-bottom:0}
+label{display:block;font-size:.9rem;color:var(--muted)}
+input,select{width:100%;min-width:0;min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:8px 10px;font-size:1rem}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.full{grid-column:1/-1}
+.brk{display:grid;grid-template-columns:1fr 1fr 46px;gap:8px;border-top:1px solid var(--line);padding-top:12px;margin-top:12px;align-items:end}
+.brk select{grid-column:1/-1}
+.brk button{height:46px;padding:0}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink)}
+.check input{width:22px;min-height:22px;height:22px;flex:none}
+dialog .err{color:var(--error);font-weight:600}
+.url{word-break:break-all;background:var(--bg);color:var(--ink);padding:10px;border-radius:10px;font-size:.9rem}
+
+#sDone{width:100%;margin-top:24px}
+#toast{position:fixed;left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));max-width:500px;margin:auto;background:#172126;color:#fff;border:1px solid #56656d;border-radius:12px;padding:8px 14px;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#toast button{background:none;border:0;color:#ffd067;font-weight:700;min-height:44px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="clock" id="clock"><div class="wrap">
+  <div class="top"><span id="today"></span><button id="openSettings">Einstellungen</button></div>
+  <p class="state" id="state"></p>
+  <div class="big" id="big"></div>
+  <p class="sub" id="sub"></p>
+  <button class="main" id="main"></button>
+  <div class="breaks" id="breaks">
+    <button data-break="breakfast">Frühstückspause<span></span></button>
+    <button data-break="lunch">Mittagspause<span></span></button>
+    <button id="end">Feierabend</button>
+  </div>
+</div></header>
+
+<main class="wrap">
+  <div class="banner" id="stale" hidden><p id="staleText"></p><button class="btn" id="fixStale">Feierabend nachtragen</button></div>
+  <section>
+    <div class="week">
+      <div><h2 id="weekTitle"></h2><p id="weekSum"></p></div>
+      <button id="prev" aria-label="Vorherige Woche">‹</button><button id="next" aria-label="Nächste Woche">›</button>
+    </div>
+    <ul class="list" id="list"></ul>
+    <div class="actions"><button class="btn" id="add">Zeit nachtragen</button><button class="btn" id="csv">Für Excel exportieren</button></div>
+  </section>
+</main>
+
+<dialog id="edit" aria-labelledby="editTitle"><form id="editForm" novalidate>
+  <h2 id="editTitle"></h2>
+  <div class="grid">
+    <label class="full">Datum<input type="date" id="eDate"></label>
+    <label>Beginn<input type="time" id="eStart"></label>
+    <label>Feierabend<input type="time" id="eEnd"></label>
+  </div>
+  <div id="eBreaks"></div>
+  <div class="actions"><button type="button" class="btn" data-add="breakfast">+ Frühstück</button><button type="button" class="btn" data-add="lunch">+ Mittag</button></div>
+  <p class="err" id="eErr" role="alert"></p>
+  <div class="actions"><button class="btn primary">Speichern</button><button type="button" class="btn" data-close>Abbrechen</button><button type="button" class="btn danger" id="eDel">Löschen</button></div>
+</form></dialog>
+
+
+<dialog id="settings" aria-labelledby="setTitle">
+  <h2 id="setTitle">Einstellungen</h2>
+  <h3>Pausen</h3>
+  <div class="grid">
+    <label>Frühstück (Minuten)<input type="number" inputmode="numeric" min="1" max="240" id="sBreakfast"></label>
+    <label>Mittag (Minuten)<input type="number" inputmode="numeric" min="1" max="240" id="sLunch"></label>
+  </div>
+  <label class="check"><input type="checkbox" id="pBreakfast">Frühstück zählt als Arbeitszeit</label>
+  <label class="check"><input type="checkbox" id="pLunch">Mittag zählt als Arbeitszeit</label>
+  <p>Gilt für neue Pausen. Eine Pause läuft weiter, bis du sie beendest.</p>
+  <h3>NFC-Chip</h3>
+  <label>Chip während der Arbeitszeit<select id="sTap"><option value="auto">Nächste Pause starten</option><option value="end">Sofort Feierabend</option></select></label>
+  <p>Reihenfolge: Arbeit starten, Frühstückspause, weiterarbeiten, Mittagspause, weiterarbeiten, Feierabend.</p>
+  <p id="nfcInfo"></p>
+  <div class="url" id="nfcUrl"></div>
+  <div class="actions"><button class="btn primary" id="nfcWrite">Chip beschreiben</button><button class="btn" id="nfcCopy">Link kopieren</button></div>
+  <p id="nfcMsg" role="status"></p>
+  <h3>Datensicherung</h3>
+  <p>Deine Zeiten liegen nur in diesem Browser. Sichere sie regelmäßig.</p>
+  <div class="actions"><button class="btn" id="backup">Sicherung speichern</button><button class="btn" id="restore">Sicherung laden</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+  <button class="btn primary" id="sDone" data-close>Fertig</button>
+</dialog>
+
+<div id="toast" role="status" hidden><span></span><button>Rückgängig</button></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const KEY = 'zeiterfassung.v1', MIN = 60000, STALE = 16 * 60 * MIN;
+const NAMES = {breakfast: 'Frühstückspause', lunch: 'Mittagspause'};
+
+/* ---------- Daten ---------- */
+// Gespeicherte und importierte Daten auf gültige Einträge reduzieren
+function clean(raw) {
+  const num = Number.isFinite, s = raw && raw.settings || {};
+  const mins = (v, d) => num(v) && v >= 1 && v <= 240 ? v : d;
+  return {
+    settings: {
+      breakfast: mins(s.breakfast, 15), lunch: mins(s.lunch, 30),
+      paidBreakfast: s.paidBreakfast === true, paidLunch: s.paidLunch === true,
+      tap: s.tap === 'end' ? 'end' : 'auto'
+    },
+    sessions: (raw && Array.isArray(raw.sessions) ? raw.sessions : [])
+      .filter(x => x && num(x.start) && (x.end === null || num(x.end)))
+      .map(x => ({id: String(x.id), start: x.start, end: x.end,
+        breaks: (Array.isArray(x.breaks) ? x.breaks : [])
+          .filter(b => b && Object.hasOwn(NAMES, b.type) && num(b.start) && (b.end === null || num(b.end)))
+          .map(b => ({type: b.type, start: b.start, end: b.end, paid: b.paid === true}))}))
+  };
+}
+function load() {
+  try { return clean(JSON.parse(localStorage.getItem(KEY))); }
+  catch { return clean(null); }
+}
+let db = load();
+function save() {
+  db.sessions.sort((a, b) => a.start - b.start);
+  try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
+  catch { toast('Speichern nicht möglich. Ist der private Modus aktiv?'); return false; }
+}
+// Immer vom gespeicherten Stand ausgehen: jeder Chip-Kontakt kann einen neuen Tab öffnen
+function change(message, fn) {
+  db = load();
+  const before = JSON.stringify(db);
+  fn();
+  if (save() && message) toast(message, before);
+  render();
+}
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const active = () => db.sessions.find(s => s.end === null);
+const openBreak = s => s && s.breaks.find(b => b.end === null);
+const isStale = s => !!s && Date.now() - s.start > STALE;
+const breakMs = (s, f = () => true) => s.breaks.filter(f).reduce((t, b) => t + (b.end ?? Date.now()) - b.start, 0);
+const net = s => Math.max(0, (s.end ?? Date.now()) - s.start - breakMs(s, b => !b.paid));
+const paidSetting = t => t === 'lunch' ? db.settings.paidLunch : db.settings.paidBreakfast;
+
+/* ---------- Format ---------- */
+const p2 = n => String(n).padStart(2, '0');
+const hhmm = t => { const d = new Date(t); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+const isoDay = t => { const d = new Date(t); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+const dur = ms => { const m = Math.floor(ms / MIN); return Math.floor(m / 60) + ':' + p2(m % 60); };
+const minSec = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + p2(s % 60); };
+const fmt = (t, o) => new Date(t).toLocaleDateString('de-DE', o);
+
+/* ---------- Stempeln ---------- */
+function start(at = Date.now()) {
+  change('Arbeit gestartet um ' + hhmm(at), () => {
+    if (!active()) db.sessions.push({id: newId(), start: at, end: null, breaks: []});
+  });
+}
+function stop() {
+  if (isStale(active())) return openEdit(active());
+  change('Feierabend um ' + hhmm(Date.now()), () => {
+    const s = active(), now = Date.now(); if (!s) return;
+    const b = openBreak(s); if (b) b.end = now;
+    s.end = now;
+  });
+}
+function startBreak(type) {
+  if (isStale(active())) return openEdit(active());
+  change(NAMES[type] + ' gestartet', () => {
+    const s = active(), now = Date.now(); if (!s) return;
+    const b = openBreak(s); if (b) b.end = now;
+    s.breaks.push({type, start: now, end: null, paid: paidSetting(type)});
+  });
+}
+function endBreak() {
+  if (isStale(active())) return openEdit(active());
+  change('Pause beendet, Arbeit läuft weiter', () => { const b = openBreak(active()); if (b) b.end = Date.now(); });
+}
+
+// Nächster Schritt für Chip und großen Knopf:
+// Start, Frühstück, weiter, Mittag, weiter, Feierabend
+function nextStep(s) {
+  if (!s) return 'start';
+  if (openBreak(s)) return 'resume';
+  const taken = t => s.breaks.some(b => b.type === t);
+  if (db.settings.tap === 'end' || taken('lunch')) return 'end';
+  return taken('breakfast') ? 'lunch' : 'breakfast';
+}
+
+function doStep(step) {
+  if (step === 'start') start();
+  else if (step === 'resume') endBreak();
+  else if (step === 'end') stop();
+  else startBreak(step);
+}
+
+/* ---------- NFC: der Chip enthält den Link zur App mit ?nfc=1 ---------- */
+let pendingStart = null;
+function handleTap() {
+  if (!new URLSearchParams(location.search).has('nfc')) return;
+  history.replaceState(null, '', location.pathname); // Neuladen darf nicht erneut stempeln
+  const now = Date.now();
+  let last = 0;
+  try { last = Number(localStorage.getItem(KEY + '.tap')); localStorage.setItem(KEY + '.tap', now); } catch {}
+  if (now - last >= 0 && now - last < 5000) return; // Chip doppelt gelesen
+  const s = active();
+  if (isStale(s)) { pendingStart = now; openEdit(s); }
+  else doStep(nextStep(s));
+}
+
+/* ---------- Anzeige ---------- */
+let week = 0;
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function tick() {
+  const s = active(), b = openBreak(s), now = Date.now();
+  $('clock').dataset.state = b ? b.type : s ? 'work' : 'idle';
+  $('today').textContent = fmt(now, {weekday: 'long', day: 'numeric', month: 'long'});
+  let ms, text, sub;
+  if (b) {
+    const left = db.settings[b.type] * MIN - (now - b.start);
+    ms = net(s); // bleibt in der Pause stehen
+    text = NAMES[b.type] + (b.paid ? ', zählt als Arbeitszeit' : ', Timer pausiert');
+    sub = 'Pause seit ' + hhmm(b.start) + ' Uhr, ' + (left >= 0 ? 'noch ' : 'überzogen um ') + minSec(Math.abs(left)) + ' Min.';
+  } else if (s) {
+    ms = net(s); text = 'Arbeitszeit läuft';
+    sub = 'Seit ' + hhmm(s.start) + ' Uhr' + (s.breaks.length ? ', ' + dur(breakMs(s)) + ' Std. Pause' : '');
+  } else {
+    const t = db.sessions.filter(x => isoDay(x.start) === isoDay(now));
+    ms = t.reduce((a, x) => a + net(x), 0);
+    text = t.length ? 'Heute gearbeitet' : 'Nicht eingestempelt';
+    sub = t.length ? 'Feierabend um ' + hhmm(t[t.length - 1].end) + ' Uhr' : 'Chip ans Handy halten oder hier starten.';
+  }
+  $('big').replaceChildren(dur(ms), el('small', '', p2(Math.floor(ms / 1000) % 60)));
+  $('state').textContent = text;
+  $('sub').textContent = sub;
+}
+function strip(s) {
+  const box = el('div', 'strip'), end = s.end ?? Date.now();
+  const part = (c, ms) => { if (ms > 0) { const i = el('i', c); i.style.flex = ms + ' 0 0'; box.append(i); } };
+  let pos = s.start;
+  for (const b of s.breaks) { part('work', b.start - pos); part(b.type, (b.end ?? end) - b.start); pos = b.end ?? end; }
+  part('work', end - pos);
+  return box;
+}
+function dayRow(s) {
+  const li = el('li'), btn = el('button'), row = el('div', 'row');
+  row.append(el('span', '', fmt(s.start, {weekday: 'short', day: '2-digit', month: '2-digit'})), el('span', '', dur(net(s)) + ' Std.'));
+  const parts = [hhmm(s.start) + ' bis ' + (s.end === null ? 'jetzt' : hhmm(s.end))];
+  for (const t in NAMES) {
+    if (s.breaks.some(b => b.type === t)) parts.push((t === 'lunch' ? 'Mittag ' : 'Frühstück ') + Math.round(breakMs(s, b => b.type === t) / MIN) + ' Min.');
+  }
+  btn.append(row, el('div', 'detail', parts.join(', ')), strip(s));
+  btn.onclick = () => openEdit(s);
+  li.append(btn);
+  return li;
+}
+function render() {
+  tick();
+  const s = active(), b = openBreak(s);
+  const step = nextStep(s);
+  $('main').dataset.step = step;
+  $('main').textContent = {start: 'Arbeit starten', resume: 'Weiterarbeiten', breakfast: 'Frühstückspause starten', lunch: 'Mittagspause starten', end: 'Feierabend'}[step];
+  $('breaks').hidden = !s;
+  $('end').hidden = step === 'end';
+  if (s) for (const btn of document.querySelectorAll('[data-break]')) {
+    const type = btn.dataset.break, taken = s.breaks.some(x => x.type === type);
+    btn.hidden = !!b || step === type;
+    btn.lastElementChild.textContent = taken ? Math.round(breakMs(s, x => x.type === type) / MIN) + ' Min. gemacht' : db.settings[type] + ' Min.';
+  }
+  $('stale').hidden = !isStale(s);
+  if (isStale(s)) $('staleText').textContent = 'Die Zeit läuft seit ' + fmt(s.start, {weekday: 'long', day: 'numeric', month: 'long'}) + ', ' + hhmm(s.start) + ' Uhr. Feierabend vergessen?';
+
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth(), mon = d.getDate() - (d.getDay() + 6) % 7 + week * 7;
+  const from = +new Date(y, m, mon), to = +new Date(y, m, mon + 7);
+  const rows = db.sessions.filter(x => x.start >= from && x.start < to).reverse();
+  const short = t => fmt(t, {day: 'numeric', month: 'short'});
+  $('weekTitle').textContent = week === 0 ? 'Diese Woche' : short(from) + ' bis ' + short(new Date(y, m, mon + 6));
+  $('weekSum').textContent = dur(rows.reduce((t, x) => t + net(x), 0)) + ' Std. gearbeitet';
+  $('next').disabled = week >= 0;
+  $('list').replaceChildren(...(rows.length ? rows.map(dayRow) : [el('li', 'empty', 'Noch keine Zeiten in dieser Woche.')]));
+}
+let toastTimer;
+function toast(text, undo) {
+  const t = $('toast'), btn = t.lastElementChild;
+  t.firstElementChild.textContent = text;
+  btn.hidden = !undo;
+  t.hidden = false;
+  btn.onclick = () => { db = clean(JSON.parse(undo)); save(); t.hidden = true; render(); };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.hidden = true, 7000);
+}
+
+/* ---------- Bearbeiten ---------- */
+let editing = null;
+function breakRow(b) {
+  const row = el('div', 'brk');
+  row.dataset.paid = b.paid ? 1 : '';
+  const sel = el('select');
+  sel.setAttribute('aria-label', 'Art der Pause');
+  for (const t in NAMES) sel.append(new Option(NAMES[t], t));
+  sel.value = b.type;
+  sel.onchange = () => row.dataset.paid = paidSetting(sel.value) ? 1 : '';
+  const field = (name, v) => {
+    const l = el('label', '', name), i = el('input');
+    i.type = 'time'; i.value = v ? hhmm(v) : '';
+    l.append(i);
+    return l;
+  };
+  const del = el('button', 'btn danger', '×');
+  del.type = 'button';
+  del.setAttribute('aria-label', 'Pause entfernen');
+  del.onclick = () => row.remove();
+  row.append(sel, field('Von', b.start), field('Bis', b.end), del);
+  $('eBreaks').append(row);
+}
+function openEdit(s) {
+  editing = s ? s.id : null;
+  $('editTitle').textContent = !s ? 'Zeit nachtragen' : isStale(s) && s.end === null ? 'Feierabend nachtragen' : 'Zeit bearbeiten';
+  $('eDate').value = isoDay(s ? s.start : Date.now());
+  $('eDate').max = isoDay(Date.now());
+  $('eStart').value = s ? hhmm(s.start) : '';
+  $('eEnd').value = s && s.end !== null ? hhmm(s.end) : '';
+  $('eBreaks').replaceChildren();
+  if (s) s.breaks.forEach(breakRow);
+  $('eErr').textContent = '';
+  $('eDel').hidden = !s;
+  $('edit').showModal();
+}
+function readEdit() {
+  const [y, mo, d] = $('eDate').value.split('-').map(Number);
+  if (!y || !$('eStart').value) throw 'Bitte Datum und Beginn angeben.';
+  const at = (v, day = 0) => { const [h, m] = v.split(':').map(Number); return +new Date(y, mo - 1, d + day, h, m); };
+  const begin = at($('eStart').value);
+  const after = v => at(v) < begin ? at(v, 1) : at(v); // Nachtschicht: nach Mitternacht
+  const old = db.sessions.find(s => s.id === editing), running = !!old && old.end === null;
+  if (!$('eEnd').value && (!running || isStale({start: begin}))) throw 'Bitte Feierabend angeben.';
+  const end = $('eEnd').value ? after($('eEnd').value) : null, limit = end ?? Date.now();
+  if (begin > Date.now() || limit > Date.now()) throw 'Die Zeit liegt in der Zukunft. Prüfe Datum, Beginn und Feierabend.';
+  const breaks = [...$('eBreaks').children].map(r => {
+    const [a, b] = r.querySelectorAll('input');
+    if (!a.value || (!b.value && end !== null)) throw 'Bitte bei jeder Pause Von und Bis angeben.';
+    return {type: r.querySelector('select').value, start: after(a.value), end: b.value ? after(b.value) : null, paid: !!r.dataset.paid};
+  }).sort((a, b) => a.start - b.start);
+  breaks.forEach((b, i) => {
+    if (b.start > limit || (b.end !== null && (b.end < b.start || b.end > limit))) throw 'Jede Pause muss innerhalb der Arbeitszeit liegen.';
+    if (i && (breaks[i - 1].end === null || breaks[i - 1].end > b.start)) throw 'Zwei Pausen überschneiden sich.';
+  });
+  const floor = t => Math.floor(t / MIN) * MIN;
+  if (db.sessions.some(s => s.id !== editing && begin < floor(s.end ?? Date.now()) && limit > s.start + MIN)) throw 'Für diese Zeit gibt es schon einen Eintrag.';
+  return {id: editing || newId(), start: begin, end, breaks};
+}
+$('editForm').onsubmit = e => {
+  e.preventDefault();
+  db = load();
+  let s;
+  try { s = readEdit(); }
+  catch (x) { $('eErr').textContent = typeof x === 'string' ? x : 'Die Eingabe ist ungültig.'; return; }
+  const resume = pendingStart;
+  change('Gespeichert', () => { db.sessions = db.sessions.filter(x => x.id !== s.id); db.sessions.push(s); });
+  $('edit').close();
+  if (resume) start(resume);
+};
+$('eDel').onclick = () => {
+  const resume = pendingStart;
+  change('Eintrag gelöscht', () => { db.sessions = db.sessions.filter(s => s.id !== editing); });
+  $('edit').close();
+  if (resume) start(resume);
+};
+$('edit').addEventListener('close', () => pendingStart = null);
+document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => breakRow({type: b.dataset.add, paid: paidSetting(b.dataset.add)}));
+
+/* ---------- Einstellungen ---------- */
+const tagUrl = location.origin + location.pathname + '?nfc=1', hosted = location.protocol === 'https:';
+$('openSettings').onclick = () => {
+  const c = db.settings, can = hosted && 'NDEFReader' in window;
+  $('sBreakfast').value = c.breakfast; $('sLunch').value = c.lunch;
+  $('pBreakfast').checked = c.paidBreakfast; $('pLunch').checked = c.paidLunch;
+  $('sTap').value = c.tap;
+  $('nfcWrite').hidden = !can;
+  $('nfcCopy').hidden = $('nfcUrl').hidden = !hosted;
+  $('nfcUrl').textContent = tagUrl;
+  $('nfcMsg').textContent = '';
+  $('nfcInfo').textContent = !hosted ? 'Der Chip funktioniert erst, wenn die App unter einer https-Adresse im Internet liegt. Wie das geht, steht in ANLEITUNG.md.'
+    : can ? 'Tippe auf „Chip beschreiben“ und halte den Chip an die Rückseite. Was vorher auf dem Chip stand, wird überschrieben.'
+    : 'Dieser Browser kann keine Chips beschreiben. Schreibe diesen Link mit der App „NFC Tools“ als URL auf den Chip:';
+  $('settings').showModal();
+};
+$('settings').addEventListener('change', e => {
+  if (e.target.id === 'file') return;
+  change(null, () => {
+    const n = (id, d) => { const v = Math.round(Number($(id).value)); return v >= 1 && v <= 240 ? v : d; };
+    const c = db.settings;
+    Object.assign(c, {breakfast: n('sBreakfast', c.breakfast), lunch: n('sLunch', c.lunch), paidBreakfast: $('pBreakfast').checked, paidLunch: $('pLunch').checked, tap: $('sTap').value});
+    $('sBreakfast').value = c.breakfast; $('sLunch').value = c.lunch;
+  });
+});
+$('nfcWrite').onclick = async () => {
+  $('nfcWrite').disabled = true;
+  $('nfcMsg').textContent = 'Halte jetzt den Chip an die Rückseite des Handys …';
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
+  try {
+    await new NDEFReader().write({records: [{recordType: 'url', data: tagUrl}]}, {signal: ctl.signal});
+    $('nfcMsg').textContent = 'Der Chip ist fertig.';
+  } catch (e) {
+    $('nfcMsg').textContent = e.name === 'NotAllowedError' ? 'NFC wurde nicht erlaubt. Erlaube es in den Website-Einstellungen des Browsers.'
+      : e.name === 'NotReadableError' || e.name === 'NotSupportedError' ? 'NFC ist nicht verfügbar. Ist es in den Handy-Einstellungen eingeschaltet?'
+      : e.name === 'AbortError' ? 'Kein Chip erkannt. Versuch es noch einmal.'
+      : 'Der Chip ließ sich nicht beschreiben. Ist er schreibgeschützt?';
+  }
+  clearTimeout(timer);
+  $('nfcWrite').disabled = false;
+};
+$('nfcCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(tagUrl); $('nfcMsg').textContent = 'Link kopiert.'; }
+  catch { $('nfcMsg').textContent = 'Kopieren nicht möglich. Markiere den Link von Hand.'; }
+};
+
+/* ---------- Export und Sicherung ---------- */
+function download(name, text, type) {
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob([text], {type}));
+  a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+function csvText() {
+  const min = (s, t) => Math.round(breakMs(s, b => b.type === t) / MIN);
+  return '﻿' + [['Datum', 'Beginn', 'Ende', 'Frühstück (Min.)', 'Mittag (Min.)', 'Arbeitszeit', 'Stunden dezimal'],
+    ...db.sessions.filter(s => s.end !== null).map(s => [fmt(s.start, {day: '2-digit', month: '2-digit', year: 'numeric'}), hhmm(s.start), hhmm(s.end), min(s, 'breakfast'), min(s, 'lunch'), dur(net(s)), (net(s) / 3600000).toFixed(2).replace('.', ',')])
+  ].map(r => r.join(';')).join('\r\n');
+}
+$('csv').onclick = () => db.sessions.some(s => s.end !== null)
+  ? download('Zeiten-' + isoDay(Date.now()) + '.csv', csvText(), 'text/csv;charset=utf-8')
+  : toast('Es gibt noch keine abgeschlossenen Zeiten.');
+$('backup').onclick = () => download('Zeiterfassung-Sicherung-' + isoDay(Date.now()) + '.json', JSON.stringify(db), 'application/json');
+$('restore').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  let raw;
+  try { raw = JSON.parse(await f.text()); } catch {}
+  e.target.value = '';
+  $('settings').close();
+  if (!raw || !Array.isArray(raw.sessions)) return toast('Diese Datei ist keine Sicherung der Zeiterfassung.');
+  db = load();
+  const have = new Set(db.sessions.map(s => s.id));
+  // Vorhandene Einträge bleiben. Eine in der Sicherung noch laufende Zeit wird nicht übernommen.
+  const add = clean(raw).sessions.filter(s => s.end !== null && !have.has(s.id));
+  change(add.length + (add.length === 1 ? ' Eintrag' : ' Einträge') + ' geladen', () => db.sessions.push(...add));
+};
+
+/* ---------- Bedienung ---------- */
+// Es gilt der Schritt, der auf dem Knopf steht
+$('main').onclick = () => doStep($('main').dataset.step);
+$('end').onclick = stop;
+document.querySelectorAll('[data-break]').forEach(b => b.onclick = () => startBreak(b.dataset.break));
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$('fixStale').onclick = () => openEdit(active());
+$('add').onclick = () => openEdit(null);
+$('prev').onclick = () => { week--; render(); };
+$('next').onclick = () => { week++; render(); };
+const refresh = () => { db = load(); render(); };
+addEventListener('storage', e => { if (e.key === KEY) refresh(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+setInterval(tick, 1000);
+setInterval(render, MIN);
+render();
+handleTap();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if ('serviceWorker' in navigator && hosted) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "Zeiterfassung",
+  "short_name": "Zeit",
+  "lang": "de",
+  "start_url": "ZeiterfassungsApp.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e9eeef",
+  "theme_color": "#3c4a52",
+  "launch_handler": { "client_mode": "navigate-existing" },
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
